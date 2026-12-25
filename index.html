@@ -1867,11 +1867,39 @@ function syncAudio(){
  }
 }
 function playSong(){
- if(song.src&&intended&&song.paused)song.play().catch(syncAudio);
+  if(!song.src || !intended || !song.paused) return;
+  song.play().catch(syncAudio);
+}
+
+// A browser may require a real interaction before the first audible playback.
+const firstPlayEvents=['click','pointerup','keydown'];
+function resumeOnInteraction(event){
+  if(event.target.closest?.('.musicButton') || event.repeat) return;
+  playSong();
+}
+function stopWaitingForInteraction(){
+  for(const type of firstPlayEvents){
+    document.removeEventListener(type,resumeOnInteraction,true);
+  }
+}
+function startTrack(source){
+  intended=true;
+  song.autoplay=true;
+  song.src=source;
+  for(const type of firstPlayEvents){
+    document.addEventListener(type,resumeOnInteraction,true);
+  }
+  playSong();
 }
 song.volume=.55;
 song.onplay=song.onpause=syncAudio;
+song.onplaying=()=>{
+  song.autoplay=false;
+  stopWaitingForInteraction();
+  syncAudio();
+};
 song.onerror=()=>{
+  stopWaitingForInteraction();
   $('#soundCopy').textContent='This file could not be played. Try an MP3 or M4A.';
   $('#saveTrack').hidden=true;
   song.removeAttribute('src');syncAudio()
@@ -1879,7 +1907,12 @@ song.onerror=()=>{
 musicButtons.forEach(b=>b.onclick=()=>{
  if(!song.src){audioDialog.showModal();return}
  intended=song.paused;
- if(intended)playSong();else song.pause()
+ if(intended) playSong();
+ else {
+   song.autoplay=false;
+   stopWaitingForInteraction();
+   song.pause();
+ }
 });
 $('#audioDialog .close').onclick=()=>audioDialog.close();
 audioDialog.addEventListener('click',e=>{if(e.target===audioDialog)audioDialog.close()});
@@ -1896,7 +1929,7 @@ $('#localMusic').onchange=async e=>{
      $('#selectTrack').textContent='Change audio file';$('#saveTrack').hidden=false;
      song.oncanplay=null;
    };
-   song.src=selectedTrack;intended=true;playSong()
+   startTrack(selectedTrack);
  };
  reader.onerror=()=>$('#soundCopy').textContent='Please choose a readable audio file.';
  reader.readAsDataURL(file)
@@ -1916,12 +1949,7 @@ $('#saveTrack').onclick=()=>{
  link.download='Ellie-Ryder-Christmas.html';document.body.append(link);link.click();link.remove();
  setTimeout(()=>URL.revokeObjectURL(link.href),20000);audioDialog.close()
 };
-if(mountedTrack){
- song.src=mountedTrack;playSong();
- document.addEventListener('click',event=>{
-   if(!event.target.closest('.musicButton'))playSong();
- },{once:true})
-}
+if(mountedTrack) startTrack(mountedTrack);
 syncAudio();
 const intro=$('#intro'),home=$('#home'),openButton=$('#openBook'),reader=$('#reader');
 const readingUI=[$('header'),reader,$('footer')];
